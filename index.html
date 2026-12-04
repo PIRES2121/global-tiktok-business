@@ -17,7 +17,7 @@ main{padding:30px clamp(18px,4vw,52px);max-width:1500px;width:100%;margin:auto}.
 </style>
 </head>
 <body>
-<div class="app">
+<div id="auth" style="max-width:420px;margin:8vh auto;padding:24px" class="card"><h1>Global TikTok Business 2.0</h1><p>Entre na sua conta</p><form id="loginForm" class="form-grid"><div class="field full"><label>E-mail</label><input id="email" type="email" required></div><div class="field full"><label>Senha</label><input id="password" type="password" minlength="8" required></div><button class="btn primary" type="submit">Entrar</button><button class="btn" type="button" id="signup">Criar conta</button><button class="btn" type="button" id="reset">Recuperar senha</button></form><p id="authMsg" role="status"></p></div><div class="app" id="workspace" style="display:none">
 <aside class="sidebar">
   <div class="brand"><div class="brandmark">G</div><div><b>GLOBAL TIKTOK</b><small>BUSINESS HUB</small></div></div>
   <div class="nav-label">ESPAÇO DE TRABALHO</div>
@@ -33,7 +33,7 @@ main{padding:30px clamp(18px,4vw,52px);max-width:1500px;width:100%;margin:auto}.
 <main>
   <header class="topbar">
     <div><div class="eyebrow">CREATOR COMMAND CENTER</div><h1 id="pageTitle">Visão geral</h1></div>
-    <div class="top-actions"><button class="btn" id="exportBtn">↓ Exportar dados</button><button class="btn primary" id="quickAdd">＋ Novo registro</button></div>
+    <div class="top-actions"><button class="btn" id="refreshCloud">Atualizar dados</button><button class="btn" id="logout">Sair</button><button class="btn" id="exportBtn">↓ Exportar dados</button><button class="btn primary" id="quickAdd">＋ Novo registro</button></div>
   </header>
 
   <section id="dashboard" class="section active">
@@ -81,20 +81,21 @@ main{padding:30px clamp(18px,4vw,52px);max-width:1500px;width:100%;margin:auto}.
     </div>
     <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Conteúdo / produto</th><th>Visualizações</th><th>Cliques</th><th>Vendas</th><th>Comissão USD</th><th>Ações</th></tr></thead><tbody id="resultsTable"></tbody></table></div><div id="resultsEmpty" class="empty">Nenhum resultado registrado.</div></div>
   </section>
-  <div class="footer">GLOBAL TIKTOK BUSINESS · Versão inicial 1.0 · Os dados ficam salvos neste navegador. Faça exportações de backup regularmente.</div>
+  <div class="footer">GLOBAL TIKTOK BUSINESS · Versão 2.0 — etapa de autenticação · Dados na nuvem. Faça exportações de backup regularmente.</div>
 </main>
 </div>
 
 <div class="modal" id="modal"><div class="modal-box"><div class="modal-head"><h2 id="modalTitle">Novo registro</h2><button class="iconbtn" id="closeModal">✕</button></div><form id="modalForm"><div id="modalFields" class="form-grid"></div><div style="display:flex;justify-content:flex-end;gap:9px;margin-top:18px"><button type="button" class="btn" id="cancelModal">Cancelar</button><button type="submit" class="btn primary">Salvar</button></div></form></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="importFile" accept="application/json" hidden>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const KEY='globalTikTokBusiness_v1';
 const blank={products:[],scripts:[],calendar:[],results:[]};
-let data=load(), currentType='', editingId=null;
+let data=structuredClone(blank), currentType='', editingId=null;
 function load(){try{return {...blank,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){return structuredClone(blank)}}
-function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
-function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function save(){render()}
+function uid(){return crypto.randomUUID()}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function money(n){return '$'+Number(n||0).toFixed(2)}
 function toast(msg){let t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',2400)}
@@ -112,11 +113,13 @@ const fields={
 };
 function inputHTML(f,val=''){let [name,label,type,required,opts]=f;let common=`name="${name}" ${required?'required':''}`;if(type==='select')return `<div class="field"><label>${label}</label><select ${common}>${opts.map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('')}</select></div>`;if(type==='textarea')return `<div class="field full"><label>${label}</label><textarea ${common} ${required?'required':''}>${esc(val)}</textarea></div>`;return `<div class="field ${name==='body'?'full':''}"><label>${label}</label><input ${common} type="${type}" value="${esc(val)}" ${type==='number'?'min="0" step="any"':''}></div>`}
 function openForm(type,id=null){currentType=type;editingId=id;let list=data[type==='product'?'products':type==='script'?'scripts':type==='calendar'?'calendar':'results'];let old=id?list.find(x=>x.id===id):{};document.getElementById('modalTitle').textContent=(id?'Editar ':'Novo ')+({product:'produto',script:'roteiro',calendar:'conteúdo',result:'resultado'}[type]);document.getElementById('modalFields').innerHTML=fields[type].map(f=>inputHTML(f,old?.[f[0]]??(f[0]==='date'?new Date().toISOString().slice(0,10):''))).join('');document.getElementById('modal').classList.add('show')}
-document.getElementById('modalForm').onsubmit=e=>{e.preventDefault();let obj=Object.fromEntries(new FormData(e.target).entries());fields[currentType].forEach(f=>{if(f[2]==='number')obj[f[0]]=Number(obj[f[0]]||0)});let key=currentType==='product'?'products':currentType==='script'?'scripts':currentType==='calendar'?'calendar':'results';if(editingId){let i=data[key].findIndex(x=>x.id===editingId);data[key][i]={...data[key][i],...obj}}else data[key].unshift({id:uid(),...obj});save();closeForm();toast('Registro salvo com sucesso!')};
-function remove(type,id){if(!confirm('Tem certeza que deseja excluir este registro?'))return;let key=type==='product'?'products':type==='script'?'scripts':type==='calendar'?'calendar':'results';data[key]=data[key].filter(x=>x.id!==id);save();toast('Registro excluído.')}
+const tableFor={product:'products',script:'scripts',calendar:'calendar',result:'results'};
+function copyScript(id){navigator.clipboard.writeText(data.scripts.find(x=>x.id===id)?.body||'').then(()=>toast('Roteiro copiado!')).catch(()=>toast('Não foi possível copiar.'))}
+document.getElementById('modalForm').onsubmit=async e=>{e.preventDefault();if(!activeUser)return;const btn=e.target.querySelector('[type=submit]');btn.disabled=true;try{let obj=Object.fromEntries(new FormData(e.target).entries());fields[currentType].forEach(f=>{if(f[2]==='number')obj[f[0]]=Number(obj[f[0]]||0)});const key=tableFor[currentType],id=editingId||uid();const q=editingId?db.from(key).update({data:obj}).eq('id',id):db.from(key).insert({id,data:obj});const {error}=await q.select('id').single();if(error)throw error;closeForm();await refresh();toast('Registro salvo na nuvem!')}catch(err){alert(err.message)}finally{btn.disabled=false}};
+async function remove(type,id){if(!activeUser||!confirm('Excluir este registro?'))return;try{const {error}=await db.from(tableFor[type]).delete().eq('id',id).select('id').single();if(error)throw error;await refresh();toast('Registro excluído.')}catch(err){alert(err.message)}}
 function render(){let p=data.products,s=data.scripts,c=data.calendar,r=data.results;document.getElementById('statProducts').textContent=p.length;document.getElementById('statScripts').textContent=s.length;document.getElementById('statCalendar').textContent=c.length;let comm=r.reduce((a,x)=>a+Number(x.commission||0),0);document.getElementById('statCommission').textContent=money(comm);
-document.getElementById('productsTable').innerHTML=p.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.niche)}</td><td>${esc(x.market)}</td><td>${money(x.price)}</td><td>${x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener" style="color:var(--cyan)">Abrir ↗</a>`:'—'}</td><td><div class="actions"><button class="iconbtn" onclick="openForm('product','${x.id}')">Editar</button><button class="iconbtn" onclick="remove('product','${x.id}')">Excluir</button></div></td></tr>`).join('');document.getElementById('productsEmpty').style.display=p.length?'none':'block';
-document.getElementById('scriptsList').innerHTML=s.map(x=>`<article class="card"><div class="card-head"><h2>${esc(x.title)}</h2><span class="tag pinktag">${esc(x.status)}</span></div><div class="muted" style="font-size:11px;margin-bottom:8px">${esc(x.language)}</div><p><b>Gancho:</b> ${esc(x.hook)}</p><p style="white-space:pre-wrap">${esc(x.body)}</p>${x.cta?`<p><b>CTA:</b> ${esc(x.cta)}</p>`:''}<div class="actions"><button class="iconbtn" onclick="navigator.clipboard.writeText(${JSON.stringify(x.body||'')}).then(()=>toast('Roteiro copiado!'))">Copiar roteiro</button><button class="iconbtn" onclick="openForm('script','${x.id}')">Editar</button><button class="iconbtn" onclick="remove('script','${x.id}')">Excluir</button></div></article>`).join('');document.getElementById('scriptsEmpty').style.display=s.length?'none':'block';
+document.getElementById('productsTable').innerHTML=p.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.niche)}</td><td>${esc(x.market)}</td><td>${money(x.price)}</td><td>${/^https?:\/\//i.test(x.link||'')?`<a href="${esc(x.link)}" target="_blank" rel="noopener" style="color:var(--cyan)">Abrir ↗</a>`:'—'}</td><td><div class="actions"><button class="iconbtn" onclick="openForm('product','${x.id}')">Editar</button><button class="iconbtn" onclick="remove('product','${x.id}')">Excluir</button></div></td></tr>`).join('');document.getElementById('productsEmpty').style.display=p.length?'none':'block';
+document.getElementById('scriptsList').innerHTML=s.map(x=>`<article class="card"><div class="card-head"><h2>${esc(x.title)}</h2><span class="tag pinktag">${esc(x.status)}</span></div><div class="muted" style="font-size:11px;margin-bottom:8px">${esc(x.language)}</div><p><b>Gancho:</b> ${esc(x.hook)}</p><p style="white-space:pre-wrap">${esc(x.body)}</p>${x.cta?`<p><b>CTA:</b> ${esc(x.cta)}</p>`:''}<div class="actions"><button class="iconbtn" onclick="copyScript('${x.id}')">Copiar roteiro</button><button class="iconbtn" onclick="openForm('script','${x.id}')">Editar</button><button class="iconbtn" onclick="remove('script','${x.id}')">Excluir</button></div></article>`).join('');document.getElementById('scriptsEmpty').style.display=s.length?'none':'block';
 let sorted=[...c].sort((a,b)=>a.date.localeCompare(b.date));document.getElementById('calendarList').innerHTML=sorted.map(x=>{let d=new Date(x.date+'T12:00:00');return `<div class="calendar-entry"><div class="datebox"><b>${d.getDate()}</b><small>${d.toLocaleDateString('pt-BR',{month:'short'})}</small></div><div><b>${esc(x.title)}</b><div class="muted" style="font-size:11px">${esc(x.platform)} · ${esc(x.market)}</div></div><span class="tag ${x.status==='Publicado'?'good':'warn'}">${esc(x.status)}</span><div class="actions" style="grid-column:2/-1"><button class="iconbtn" onclick="openForm('calendar','${x.id}')">Editar</button><button class="iconbtn" onclick="remove('calendar','${x.id}')">Excluir</button></div></div>`}).join('');document.getElementById('calendarEmpty').style.display=c.length?'none':'block';
 document.getElementById('upcoming').innerHTML=sorted.slice(0,3).map(x=>`<div class="item"><div><strong>${esc(x.title)}</strong><small>${esc(x.date)} · ${esc(x.platform)}</small></div><span class="tag">${esc(x.status)}</span></div>`).join('')||'<div class="empty">Nenhuma publicação planejada ainda.</div>';
 let views=r.reduce((a,x)=>a+Number(x.views||0),0),clicks=r.reduce((a,x)=>a+Number(x.clicks||0),0),sales=r.reduce((a,x)=>a+Number(x.sales||0),0);document.getElementById('totalViews').textContent=views.toLocaleString('pt-BR');document.getElementById('totalClicks').textContent=clicks.toLocaleString('pt-BR');document.getElementById('totalSales').textContent=sales.toLocaleString('pt-BR');document.getElementById('totalCommission').textContent=money(comm);
@@ -124,7 +127,17 @@ document.getElementById('resultsTable').innerHTML=r.map(x=>`<tr><td>${esc(x.date
 document.getElementById('checklist').innerHTML=[['Escolher um nicho principal','Defina o tipo de produto e público.'],['Criar 3 roteiros de teste','Experimente ganchos diferentes em inglês.'],['Publicar e medir','Registre visualizações, cliques e vendas.'],['Verificar regras de elegibilidade','Confirme os requisitos de cada programa e país.']].map((x,i)=>`<div class="item"><div><strong>${x[0]}</strong><small>${x[1]}</small></div><span class="tag">${i+1}/4</span></div>`).join('');
 }
 document.getElementById('exportBtn').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='global-tiktok-backup.json';a.click();URL.revokeObjectURL(a.href);toast('Backup exportado!')};
-document.getElementById('importFile').onchange=e=>{let f=e.target.files[0];if(!f)return;let reader=new FileReader();reader.onload=()=>{try{let imported=JSON.parse(reader.result);data={...blank,...imported};save();toast('Backup importado!')}catch(err){alert('Arquivo inválido.')}};reader.readAsText(f);e.target.value=''};
+const db=window.supabase.createClient('https://texuiegneavixskffbui.supabase.co','sb_publishable_scSKAYqF3uCeOLJaWdv2sg_-5Lrmj0T');
+let activeUser=null,recovery=false,version=0;
+const $=id=>document.getElementById(id), site='https://pires2121.github.io/global-tiktok-business/';
+function message(t){$('authMsg').textContent=t}
+async function refresh(){const user=activeUser, v=++version;if(!user)return;const next=structuredClone(blank);for(const key of Object.keys(blank)){let rows=[],offset=0;while(true){const {data:batch,error}=await db.from(key).select('id,data').order('created_at',{ascending:false}).order('id').range(offset,offset+499);if(error)throw error;rows.push(...batch);if(batch.length<500)break;offset+=500;}next[key]=rows.map(r=>({...r.data,id:r.id}));}if(activeUser===user&&v===version){data=next;render();}}
+async function showSession(session){activeUser=session?.user?.id||null;version++;data=structuredClone(blank);closeForm();render();$('workspace').style.display='none';$('auth').style.display='block';if(activeUser&&!recovery){try{await refresh();if(activeUser&&!recovery){$('auth').style.display='none';$('workspace').style.display='';}}catch(e){message('Falha ao carregar: '+e.message);}}}
+db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovery=true;$('email').required=false;message('Digite a nova senha e clique em Entrar para atualizar.');}if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY'].includes(event))setTimeout(()=>showSession(session),0)});
+$('loginForm').onsubmit=async e=>{e.preventDefault();try{if(recovery){const {error}=await db.auth.updateUser({password:$('password').value});if(error)throw error;recovery=false;const {data}=await db.auth.getSession();await showSession(data.session);message('Senha atualizada.');}else{const {error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)throw error;} $('password').value='';}catch(e){message(e.message)}};
+$('signup').onclick=async()=>{if(!$('loginForm').reportValidity())return;const {error}=await db.auth.signUp({email:$('email').value,password:$('password').value,options:{emailRedirectTo:site}});message(error?error.message:'Confira seu e-mail para confirmar o cadastro.');};
+$('reset').onclick=async()=>{if(!$('email').reportValidity())return;const {error}=await db.auth.resetPasswordForEmail($('email').value,{redirectTo:site});message(error?error.message:'Confira seu e-mail para recuperar a senha.');};
+$('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error)alert(error.message);};
+$('refreshCloud').onclick=()=>refresh().then(()=>toast('Dados atualizados')).catch(e=>alert(e.message));
 render();
-</script>
-</body></html>
+</script></body></html>
